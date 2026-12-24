@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: kavali-ev-intelligence-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    envVars:
+      - key: DEBUG
+        value: "false"
+      - key: CORS_ORIGINS
+        value: '["https://your-netlify-site.netlify.app"]'
