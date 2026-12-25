@@ -933,7 +933,15 @@ def check_dynamic_grid_power(
         requested_power_kw += min(required_power, max_power)
 
     current_capacity = max(0.0, float(station_capacity_kw))
-    grid_limit = max(current_capacity, float(max_grid_capacity_kw))
+    grid_limit = max(0.0, float(max_grid_capacity_kw))
+    base_available_capacity = min(current_capacity, grid_limit)
+
+    extra_needed = max(0.0, requested_power_kw - base_available_capacity)
+    extra_available = min(
+        extra_needed,
+        max(0.0, grid_limit - base_available_capacity)
+    )
+    new_available_capacity = base_available_capacity + extra_available
     extra_needed = max(0.0, requested_power_kw - current_capacity)
     extra_available = min(extra_needed, max(0.0, grid_limit - current_capacity))
     new_available_capacity = current_capacity + extra_available
@@ -1927,7 +1935,7 @@ with tab_find:
                 "Energy Delivered Next Hour (kWh)": "{:.2f}",
                 "Projected SOC (%)": "{:.1f}%"
             }),
-            use_container_width=True,
+            width=True,
             hide_index=True
         )
 
