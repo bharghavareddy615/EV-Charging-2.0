@@ -1,6 +1,9 @@
 import hashlib
 import io
+import json
 import logging
+from pathlib import Path
+import joblib
 import pandas as pd
 
 from .config import settings
@@ -12,10 +15,11 @@ from ..models.features import (
     add_lag_features,
 )
 from ..models.xgboost_model import xgb_train
-from ..models.lstm_model import train_lstm
+from ..models.lstm_model import TF_OK, load_model, train_lstm
 from ..models.hybrid_model import compute_hybrid_forecast, compute_validation_scores
 
 logger = logging.getLogger("kavali_ev")
+ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 class DataStore:
@@ -105,16 +109,35 @@ class DataStore:
             self._validation_cache = None
             self._forecast_cache.clear()
 
+    def _has_matching_artifacts(self) -> bool:
+        hash_file = ARTIFACTS_DIR / "default_data_hash.txt"
+        if not hash_file.exists() or not self._data_hash:
+            return False
+        return hash_file.read_text(encoding="utf-8").strip() == self._data_hash
+
     def get_xgb_model(self):
         if self._xgb_model is None:
-            logger.info("Training XGBoost model...")
-            self._xgb_model = xgb_train(self.city_df, FEATURES)
+            xgb_path = ARTIFACTS_DIR / "xgb_default.joblib"
+            if self._has_matching_artifacts() and xgb_path.exists():
+                logger.info("Loading pre-trained XGBoost artifact...")
+                self._xgb_model = joblib.load(xgb_path)
+            else:
+                logger.info("Training XGBoost model...")
+                self._xgb_model = xgb_train(self.city_df, FEATURES)
         return self._xgb_model
 
     def get_lstm_bundle(self):
         if self._lstm_bundle is None:
-            logger.info("Training LSTM model...")
-            self._lstm_bundle = train_lstm(self.city_df, FEATURES, lookback=48, epochs=4)
+            lstm_path = ARTIFACTS_DIR / "lstm_default.keras"
+            scalers_path = ARTIFACTS_DIR / "lstm_scalers.joblib"
+            if TF_OK and load_model is not None and self._has_matching_artifacts() and lstm_path.exists() and scalers_path.exists():
+                logger.info("Loading pre-trained LSTM artifact...")
+                model = load_model(lstm_path)
+                scaler_x, scaler_y = joblib.load(scalers_path)
+                self._lstm_bundle = (model, scaler_x, scaler_y)
+            else:
+                logger.info("Training LSTM model...")
+                self._lstm_bundle = train_lstm(self.city_df, FEATURES, lookback=48, epochs=4)
         return self._lstm_bundle
 
     def get_hybrid_forecast(self, forecast_date: pd.Timestamp, blend: float) -> pd.DataFrame:
@@ -135,7 +158,11 @@ class DataStore:
 
     def get_validation_scores(self) -> dict:
         if self._validation_cache is None:
-            self._validation_cache = compute_validation_scores(self.city_df)
+            val_path = ARTIFACTS_DIR / "validation_default.json"
+            if self._has_matching_artifacts() and val_path.exists():
+                self._validation_cache = json.loads(val_path.read_text(encoding="utf-8"))
+            else:
+                self._validation_cache = compute_validation_scores(self.city_df)
         return self._validation_cache
 
     def update_dataset(self, dataset_type: str, content: bytes) -> tuple[int, list[str]]:

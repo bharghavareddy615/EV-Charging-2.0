@@ -1,13 +1,19 @@
+import os
+
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 
 try:
-    from tensorflow.keras.models import Sequential
+    from tensorflow.keras.models import Sequential, load_model
     from tensorflow.keras.layers import LSTM, Dense, Dropout, Input
     from tensorflow.keras.callbacks import EarlyStopping
     TF_OK = True
 except Exception:
+    load_model = None
     TF_OK = False
 
 
@@ -78,9 +84,11 @@ def predict_lstm_24h(
         feat = row.copy()
         sequence_rows = pd.concat([combined.tail(lookback), pd.DataFrame([feat])], ignore_index=True)
         vals = scaler_x.transform(
-            sequence_rows[list(feature_cols)].replace([np.inf, -np.inf], np.nan).fillna(0)
+            sequence_rows[list(feature_cols)].replace([np.inf, -np.inf], np.nan).fillna(0).values
         )[-lookback:]
-        p = float(scaler_y.inverse_transform(model.predict(vals[np.newaxis, :, :], verbose=0))[0, 0])
+        # Direct forward pass avoids 24x tf.data PrefetchDataset overhead on 0.1 CPU
+        raw_out = model(vals[np.newaxis, :, :], training=False).numpy()
+        p = float(scaler_y.inverse_transform(raw_out)[0, 0])
         p = max(0.0, p)
         predictions.append(p)
         combined = pd.concat([combined, pd.DataFrame([{**feat, "energy_kwh": p}])], ignore_index=True)
