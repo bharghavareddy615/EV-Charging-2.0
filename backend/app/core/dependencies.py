@@ -66,7 +66,7 @@ class DataStore:
                 ]
             )
         self.ev_requests_queue = self.ev_requests_default.copy()
-        self._events_hash = hashlib.sha256(self.events_df.to_csv(index=False).encode()).hexdigest()
+        self._events_hash = hashlib.sha256(self.events_df.to_csv(index=False, lineterminator="\n").encode()).hexdigest()
         self._rebuild_prepared()
 
     @staticmethod
@@ -100,7 +100,7 @@ class DataStore:
         self.stations_df = s
 
         sig = hashlib.sha256(
-            (self.hourly_raw.to_csv(index=False) + self.stations_raw.to_csv(index=False)).encode()
+            (self.hourly_raw.to_csv(index=False, lineterminator="\n") + self.stations_raw.to_csv(index=False, lineterminator="\n")).encode()
         ).hexdigest()
         if sig != self._data_hash:
             self._data_hash = sig
@@ -185,7 +185,7 @@ class DataStore:
             self.sessions_df = df
         elif dataset_type == "events":
             self.events_df = self._parse_events(df)
-            self._events_hash = hashlib.sha256(self.events_df.to_csv(index=False).encode()).hexdigest()
+            self._events_hash = hashlib.sha256(self.events_df.to_csv(index=False, lineterminator="\n").encode()).hexdigest()
             self._forecast_cache.clear()
         elif dataset_type == "ev_requests":
             if "station_id" not in df.columns:
